@@ -1,0 +1,143 @@
+Olá\! Como seu "Programador Pro", eu entendo perfeitamente. Esse plano que ele gerou é um ótimo "índice", mas não é um "mapa do tesouro". Ele diz **O QUE** fazer, mas não **COMO** fazer.
+
+Se você quer mandar para ele uma lista de tarefas detalhadas para que ele escreva o código completo e correto (como eu faria), você precisa ser muito específico, focar na segurança (servidor autoritativo) e dizer exatamente quais arquivos modificar.
+
+Aqui está uma lista de tarefas detalhadas que você pode mandar. Eu dividi em "Marcos" (Milestones) para organizar o trabalho.
+
+-----
+
+### Assunto: Plano de Ação Detalhado para Jogo de Tanque
+
+Olá\! Recebi seu plano de alto nível. Agora, preciso que você execute as seguintes tarefas de programação para implementar a lógica do jogo de forma **autoritativa no servidor** (para ser à prova de hackers) e corrigir os problemas atuais.
+
+Siga estes marcos na ordem. Para cada tarefa, forneça o código completo dos arquivos que você modificar (`server.js`, `common.js`, etc.), incluindo comentários em todos os métodos novos ou alterados.
+
+-----
+
+### Tarefa 0 (CRÍTICA): Corrigir o Problema da "Tela Preta" (Erros 404)
+
+**Problema:** O jogo não inicia (tela preta/vazia) porque o servidor não está a encontrar os ficheiros de imagem (`.png`) e som (`.wav`). O console do navegador mostra erros `404 Not Found` para `shield.png`, `shoot.wav`, etc.
+
+**Requisito:**
+O `server.js` usa `express.static(__dirname)`, e o `common.js` procura por caminhos como `./assets/icons/shield.png`.
+
+**Tarefa:**
+Explique-me que a minha estrutura de pastas está errada. Diga-me que eu **devo** criar uma pasta chamada `assets` na raiz do projeto (ao lado do `server.js`). Dentro de `assets`, eu devo criar duas subpastas: `icons` e `sounds`.
+
+A estrutura final **OBRIGATÓRIA** deve ser:
+
+```txt
+/projeto-tanque
+    |-- server.js
+    |-- package.json
+    |-- menu.html
+    |-- menu.js
+    |-- game.html
+    |-- game.css
+    |-- common.js
+    |
+    |-- assets/   <-- ESTA PASTA
+        |
+        |-- icons/
+        |   |-- shield.png
+        |   |-- rapid_fire.png
+        |   |-- (todos os outros .png)
+        |
+        |-- sounds/
+            |-- shoot.wav
+            |-- explosion.wav
+            |-- (todos os outros .wav)
+```
+
+*Após esta correção, o jogo deve ser capaz de carregar o mapa e os tanques no `localhost`.*
+
+-----
+
+### Tarefa 1: Implementar Física e Colisão no Lado do Servidor
+
+**Problema:** O nosso `server.js` move os tanques, mas eles atravessam paredes e não podem atirar ou morrer. Queremos que o servidor controle 100% da física.
+
+**Local:** `server.js`, principalmente dentro da função `runGameLoop(gameId)`.
+
+**Tarefas:**
+
+1.  **Colisão com Paredes:** Modifique o `runGameLoop`. Antes de atualizar `player.x` e `player.y` com base nos `inputs`, verifique a futura posição contra todas as paredes em `game.map.walls`. Se houver uma colisão, não permita o movimento. (Você precisará de uma função de colisão `isColliding(rect, wall)` no servidor).
+2.  **Lógica de Tiro:** Quando `player.inputs.shoot` for `true`, o **servidor** deve criar um objeto de projétil (com `id`, `x`, `y`, `angle`, `ownerId`) e adicioná-lo ao array `game.projectiles`. O cliente não deve mais criar projéteis.
+3.  **Movimentação de Projéteis:** No `runGameLoop`, faça um loop por todos os `game.projectiles` e atualize as suas posições `x` e `y` com base no seu `angle` e `BULLET_SPEED`.
+4.  **Colisão de Projéteis:** No `runGameLoop`, verifique cada projétil contra todos os jogadores (exceto o `ownerId`). Se um projétil atingir um tanque inimigo:
+      * Remova o projétil do array `game.projectiles`.
+      * Marque o tanque atingido como `player.isDestroyed = true`.
+5.  **Lógica de Respawn:** No `runGameLoop`, verifique se um jogador está com `isDestroyed = true`. Se estiver, inicie um `respawnTimer` (ex: `Date.now()`). Após `RESPAWN_TIME` (3000ms) ter passado, redefina o jogador para sua posição inicial (`spawnPoint`) e mude `isDestroyed = false`.
+
+-----
+
+### Tarefa 2: Sincronizar Efeitos Visuais e Sons
+
+**Problema:** O jogo está silencioso. Se um jogador atirar, o outro não ouve nem vê a explosão, porque o servidor não está a mandar esses eventos.
+
+**Local:** `server.js` (para emitir) e `common.js` (para receber).
+
+**Tarefas:**
+
+1.  **Sincronizar Efeitos:** Em `server.js`, quando a "Tarefa 1.4" (Colisão de Projéteis) acontecer, emita um comando para ambos os jogadores:
+      * `io.to(gameId).emit('createEffect', { type: 'explosion', x: player.x, y: player.y });`
+2.  **Sincronizar Sons:** Em `server.js`, quando a "Tarefa 1.2" (Lógica de Tiro) acontecer, emita:
+      * `io.to(gameId).emit('playSound', 'shoot');`
+3.  **Receber no Cliente:** Em `common.js`, dentro da função `connectToServer()`, adicione os *listeners* (ouvintes) do socket:
+      * `socket.on('createEffect', (data) => { ... });` (Este código deve criar um `new Explosion(data.x, data.y)` e adicioná-lo ao `localEffects`).
+      * `socket.on('playSound', (soundName) => { ... });` (Este código deve chamar a nossa função `playSound(soundName)`).
+
+-----
+
+### Tarefa 3: Implementar Regras dos Modos de Jogo (CTF e DM)
+
+**Problema:** O servidor cria o jogo no modo 'ctf' ou 'dm', mas não aplica nenhuma regra. O jogo nunca acaba e os scores nunca mudam.
+
+**Local:** `server.js`.
+
+**Tarefas:**
+
+1.  **Regras do Deathmatch (DM):**
+      * Em `server.js`, na "Tarefa 1.4", quando um tanque é destruído, aumente o score do atirador: `game.scores[projectile.ownerSlot]++` (vamos precisar adicionar `ownerSlot` ao projétil).
+      * No `runGameLoop`, verifique se `game.mode === 'dm'` e se algum jogador atingiu um limite de pontuação (ex: 5 kills). Se sim, emita `io.to(gameId).emit('gameOver', { winnerName: ... })`.
+2.  **Regras do Capture The Flag (CTF):**
+      * Em `createNewGame(gameId)`, se `game.mode === 'ctf'`, crie os dois objetos de bandeira (`flag1`, `flag2`) e adicione-os ao `gameState.flags`.
+      * No `runGameLoop`, verifique a colisão dos tanques com a bandeira inimiga. Se colidir, defina `player.hasFlag = true` e `flag.carrierId = player.id`.
+      * No `runGameLoop`, se um jogador `hasFlag = true`, verifique se ele colide com a sua *própria* base. Se sim:
+          * Aumente o score: `game.scores[player.slot]++`.
+          * Emita `io.to(gameId).emit('gameOver', { winnerName: player.slot })`. (Para CTF, 1 ponto geralmente ganha o round).
+
+-----
+
+### Tarefa 4: Implementar o Sistema de Power-ups
+
+**Problema:** O plano menciona power-ups, mas o servidor não tem nenhuma lógica para eles.
+
+**Local:** `server.js` (lógica) e `common.js` (para desenhar).
+
+**Tarefas:**
+
+1.  **Geração no Servidor:** Em `server.js`, crie um temporizador (`setInterval`) que, a cada X segundos, adiciona um objeto de power-up (com `id`, `type`, `x`, `y`) ao array `game.powerups`.
+2.  **Coleta no Servidor:** No `runGameLoop`, verifique a colisão de cada jogador com os `game.powerups`. Se colidir:
+      * Remova o power-up do array `game.powerups`.
+      * Atribua o poder ao jogador (ex: `player.powerup = 'shield'`, `player.isShielded = true`).
+      * Inicie um temporizador de duração para o power-up.
+      * Emita `io.to(gameId).emit('playSound', 'powerup');`.
+
+-----
+
+### Tarefa 5: Melhorias de Qualidade de Vida (Lobby)
+
+**Problema:** O lobby funciona, mas é anónimo ("Jogador 1", "Jogador 2") e o jogo nunca termina (não volta ao menu).
+
+**Local:** `menu.html`, `menu.js`, `server.js`.
+
+**Tarefas:**
+
+1.  **Nomes Personalizados:**
+      * Em `menu.html`, adicione um campo `<input type="text" id="player-name-input" placeholder="Digite seu nome">`.
+      * Em `menu.js`, na função `connect()`, envie o nome para o servidor: `socket.emit('setMyName', document.getElementById('player-name-input').value);`.
+      * Em `server.js`, na lógica de lobby (`io.on('connection')`), adicione `socket.on('setMyName', (name) => { lobbyPlayers[socket.id].name = name; });`.
+      * Em `server.js`, quando enviar convites, use o `fromName: lobbyPlayers[socket.id].name` (isto já deve estar a ser feito, mas agora usará o nome personalizado).
+2.  **Fim de Jogo e Retorno ao Lobby:**
+      * Em `common.js`, crie um listener `socket.on('gameOver', (data) => { ... });`. Este listener deve mostrar uma mensagem de vitória/derrota (ex: `showNotification(data.winnerName + ' venceu!')`) e, após 5 segundos, redirecionar o jogador de volta ao menu: `window.location.href = 'menu.html';`.

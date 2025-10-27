@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Batalha de Tanques - Menu</title>
+    <link rel="stylesheet" href="game.css">
+</head>
+<body>
+    <h1>Batalha de Tanques</h1>
+
+    <div id="ui-layer">
+        
+        <div id="main-menu">
+            <h2>Escolha o Modo para Convidar</h2>
+            <button id="campaign-button">MODO CAMPANHA (Caça Bandeira)</button>
+            <button id="endless-button">MODO INFINITO (Mata-Mata)</button>
+            <p id="invite-status"></p>
+        </div>
+
+        <div id="lobby-container">
+            <h2>Jogadores Online</h2>
+            <p id="status-message">Conectando ao servidor...</p>
+            <ul id="player-list">
+                </ul>
+        </div>
+
+    </div>
+
+    <div id="invite-popup" class="hidden">
+        <div class="popup-content">
+            <h3 id="invite-title">Novo Convite!</h3>
+            <p id="invite-message">Jogador 'X' convidou você para 'Modo Y'</p>
+            <div class="popup-buttons">
+                <button id="accept-invite-button">Aceitar</button>
+                <button id="decline-invite-button">Recusar</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="menu.js"></script>
+</body>
+</html>
